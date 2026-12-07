@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -500,7 +500,7 @@ export const MonthlyActionPlan = () => {
 
                   {isMember && ev.report_id && (
                     <a
-                      href={`/api/reports/download/${ev.report_id}`}
+                      href={getReportDownloadUrl(ev.report_id)}
                       download
                       className="px-3 py-1.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-white border border-[#7C3AED] rounded-xl text-xs font-bold transition-colors flex items-center gap-1 shadow-sm shadow-[#7C3AED]/20"
                     >

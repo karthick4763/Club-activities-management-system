@@ -32,15 +32,11 @@ const actionPlanRoutes = require('./routes/actionPlanRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
-
-// SSO Routes & Handlers (NEC Alumni Single Sign-On via Vaave SDK)
-const clubSSORoutes = require('./single-sign-on/routes/club');
-const placementSSORoutes = require('./single-sign-on/routes/placement');
-const webinarSSORoutes = require('./single-sign-on/routes/webinar');
-const mentorshipSSORoutes = require('./single-sign-on/routes/mentorShip');
-const { handleClubSSO, handleUserByEmail } = require('./single-sign-on/controllers/club.controller');
+const ssoRoutes = require('./routes/ssoRoutes');
 
 const PORT = process.env.PORT || 5005;
+const RAW_BASE_PATH = (process.env.BASE_PATH || '/alumnimain/clubactivities').trim();
+const BASE_PATH = RAW_BASE_PATH === '/' ? '' : RAW_BASE_PATH.replace(/\/+$/, '');
 const clientDistPath = path.join(__dirname, '..', 'client', 'dist');
 const uploadsDir = path.join(__dirname, 'uploads');
 
@@ -51,11 +47,12 @@ if (!fs.existsSync(uploadsDir)) {
 // Master Router
 const appRouter = createRouter();
 
-// Root & Health Checks for Cloud Hosting (Render, AWS, GCP)
+// Root & Health Checks for Cloud Hosting & Subpath Proxies
 appRouter.get('/', (req, res) => {
   res.status(200).json({
     status: 'healthy',
     service: 'Club Activities Management System API',
+    basePath: BASE_PATH || '/',
     timestamp: new Date(),
     engine: 'Native Node.js HTTP Engine'
   });
@@ -83,17 +80,7 @@ appRouter.use('/api/action-plans', actionPlanRoutes);
 appRouter.use('/api/events', eventRoutes);
 appRouter.use('/api/reports', reportRoutes);
 appRouter.use('/api/dashboard', dashboardRoutes);
-
-// Mount SSO Routes
-appRouter.use('/club', clubSSORoutes);
-appRouter.use('/placement', placementSSORoutes);
-appRouter.use('/webinar', webinarSSORoutes);
-appRouter.use('/mentorship', mentorshipSSORoutes);
-
-// Direct SSO endpoints
-appRouter.get('/sso', handleClubSSO);
-appRouter.get('/election/sso', handleClubSSO);
-appRouter.get('/api/user-by-email', handleUserByEmail);
+appRouter.use('/sso', ssoRoutes);
 
 
 // MIME type dictionary
@@ -238,7 +225,14 @@ async function handleRequest(req, res) {
     return;
   }
 
-  req.pathname = parsedUrl.pathname;
+  // Strip configured BASE_PATH prefix so both `/alumnimain/clubactivities/...` and proxy-stripped `/...` work cleanly
+  let normalizedPathname = parsedUrl.pathname;
+  if (BASE_PATH && (normalizedPathname === BASE_PATH || normalizedPathname.startsWith(`${BASE_PATH}/`))) {
+    normalizedPathname = normalizedPathname.slice(BASE_PATH.length) || '/';
+  }
+
+  req.originalPathname = parsedUrl.pathname;
+  req.pathname = normalizedPathname;
   req.query = Object.fromEntries(parsedUrl.searchParams.entries());
   req.body = {};
   req.file = null;

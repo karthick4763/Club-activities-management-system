@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/Modal';
 import { FileText, Download, UploadCloud, Trash2, Edit, CheckCircle2 } from 'lucide-react';
@@ -134,7 +134,7 @@ export const CoordinatorReports = () => {
 
                 <div className="flex items-center gap-1.5">
                   <a
-                    href={`/api/reports/download/${report.id}`}
+                    href={getReportDownloadUrl(report.id)}
                     download
                     className="p-1.5 bg-[#7C3AED] hover:bg-[#5B21B6] text-white rounded-lg text-xs font-bold transition-colors shadow-sm"
                     title="Download Report"

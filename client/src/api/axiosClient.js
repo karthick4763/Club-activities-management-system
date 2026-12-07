@@ -1,12 +1,17 @@
 import axios from 'axios';
 
-const API_BASE_URL =
+export const BASE_PATH = (import.meta.env.BASE_URL || '/alumnimain/clubactivities/').replace(/\/+$/, '');
+
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ||
   import.meta.env.VITE_API_URL ||
-  'https://club-management-server-o28g.onrender.com/api';
+  `${BASE_PATH}/api`
+).replace(/\/+$/, '');
+
+export const getReportDownloadUrl = (reportId) => `${API_BASE_URL}/reports/download/${reportId}`;
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
-
   headers: {
     'Content-Type': 'application/json',
   },
@@ -29,10 +34,20 @@ axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
+      const requestUrl = error.config?.url || '';
+      const isSsoExchange = requestUrl.includes('/auth/sso');
       localStorage.removeItem('token');
       localStorage.removeItem('user');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-        window.location.href = '/login';
+
+      const loginPath = `${BASE_PATH}/login`;
+      const ssoPath = `${BASE_PATH}/sso`;
+      if (
+        !isSsoExchange &&
+        typeof window !== 'undefined' &&
+        window.location.pathname !== loginPath &&
+        window.location.pathname !== ssoPath
+      ) {
+        window.location.href = loginPath;
       }
     }
     return Promise.reject(error);

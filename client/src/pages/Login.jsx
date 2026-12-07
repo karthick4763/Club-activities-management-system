@@ -10,78 +10,33 @@ export const Login = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Single Sign-On (SSO) States
-  const [ssoLogin, setSsoLogin] = useState(false);
-  const [ssoToken, setSsoToken] = useState('');
-  const [ssoLoading, setSsoLoading] = useState(false);
-
-  const { login, ssoLogin: ssoLoginUser } = useAuth();
+  const { login, loading: authLoading, ssoError, clearSsoError, isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
 
-  // 1. Read Base64-encoded email / SSO token from URL parameters
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const emailFromUrl = params.get("email");
-    const tokenFromUrl = params.get("sso_token") || params.get("token");
-
-    if (tokenFromUrl) {
-      setSsoToken(tokenFromUrl);
+    if (ssoError) {
+      setError(ssoError);
     }
+  }, [ssoError]);
 
-    if (emailFromUrl) {
-      try {
-        const decodedEmail = atob(emailFromUrl);
-        setEmail(decodedEmail);
-        setSsoLogin(true);
-      } catch (e) {
-        setEmail(emailFromUrl);
-        setSsoLogin(true);
-      }
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-  }, []);
-
-  // 2. Trigger automated SSO login when email and ssoLogin flag are ready
   useEffect(() => {
-    if (ssoLogin && email) {
-      handleSSOLogin(email, ssoToken);
-      setSsoLogin(false);
+    if (!authLoading && isAuthenticated && user) {
+      navigate('/dashboard', { replace: true });
     }
-  }, [email, ssoLogin]);
-
-  const handleSSOLogin = async (targetEmail, targetToken) => {
-    setError('');
-    setSsoLoading(true);
-
-    try {
-      const user = await ssoLoginUser(targetEmail, targetToken);
-
-      if (user.role === 'ADMIN') {
-        navigate('/admin/dashboard');
-      } else if (user.role === 'MEMBER') {
-        navigate('/member/dashboard');
-      } else {
-        navigate('/coordinator/dashboard');
-      }
-    } catch (err) {
-      console.error('SSO Login Failed:', err);
-      setError(err.response?.data?.message || err.message || 'Alumni SSO Login failed. Please sign in manually.');
-    } finally {
-      setSsoLoading(false);
-    }
-  };
+  }, [authLoading, isAuthenticated, user, navigate]);
 
   const handleLogin = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     setError('');
+    if (ssoError) clearSsoError();
     setLoading(true);
 
     try {
-      const user = await login(email, password);
+      const loggedInUser = await login(email, password);
 
-      if (user.role === 'ADMIN') {
+      if (loggedInUser.role === 'ADMIN') {
         navigate('/admin/dashboard');
-      } else if (user.role === 'MEMBER') {
+      } else if (loggedInUser.role === 'MEMBER') {
         navigate('/member/dashboard');
       } else {
         navigate('/coordinator/dashboard');
@@ -115,12 +70,12 @@ export const Login = () => {
           </p>
         </div>
 
-        {ssoLoading && (
+        {authLoading && (
           <div className="mb-6 p-4 rounded-xl bg-purple-50 border border-purple-200 text-purple-800 text-sm flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-[#7C3AED] border-t-transparent rounded-full animate-spin shrink-0"></div>
             <div>
-              <p className="font-bold text-xs">Authenticating Single Sign-On...</p>
-              <p className="text-[11px] text-purple-600">Connecting your session for {email || 'account'}</p>
+              <p className="font-bold text-xs">Verifying Single Sign-On Session...</p>
+              <p className="text-[11px] text-purple-600">Connecting you to your club dashboard</p>
             </div>
           </div>
         )}
@@ -182,7 +137,7 @@ export const Login = () => {
 
           <button
             type="submit"
-            disabled={loading || ssoLoading}
+            disabled={loading || authLoading}
             className="w-full mt-2 py-3 px-4 bg-[#7C3AED] hover:bg-[#6D28D9] active:bg-[#5B21B6] text-white font-bold text-sm rounded-xl shadow-md shadow-[#7C3AED]/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
           >
             {loading ? (

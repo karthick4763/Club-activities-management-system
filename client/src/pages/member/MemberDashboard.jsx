@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { StatCard } from '../../components/StatCard';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -242,7 +242,7 @@ export const MemberDashboard = () => {
                     <td className="py-4 px-6 text-right">
                       {ev.report_id ? (
                         <a
-                          href={`/api/reports/download/${ev.report_id}`}
+                          href={getReportDownloadUrl(ev.report_id)}
                           download
                           className="px-2.5 py-1 text-[11px] font-bold text-white bg-[#7C3AED] hover:bg-[#5B21B6] rounded-lg transition-colors inline-flex items-center gap-1 shadow-sm"
                         >

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { StatCard } from '../../components/StatCard';
 import { ProgressBar } from '../../components/ProgressBar';
@@ -511,7 +511,7 @@ export const CoordinatorDashboard = () => {
 
                   {ev.report_id ? (
                     <a
-                      href={`/api/reports/download/${ev.report_id}`}
+                      href={getReportDownloadUrl(ev.report_id)}
                       download
                       className="px-3 py-1.5 bg-[#7C3AED] hover:bg-[#5B21B6] text-white border border-[#7C3AED] rounded-xl text-xs font-bold transition-colors inline-flex items-center gap-1.5 shadow-sm"
                     >

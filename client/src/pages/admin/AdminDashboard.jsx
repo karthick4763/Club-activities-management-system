@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { StatCard } from '../../components/StatCard';
 import { ProgressBar } from '../../components/ProgressBar';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -497,7 +497,7 @@ export const AdminDashboard = () => {
 
                       {event.report_id ? (
                         <a
-                          href={`/api/reports/download/${event.report_id}`}
+                          href={getReportDownloadUrl(event.report_id)}
                           download
                           className="px-2.5 py-1 text-[11px] font-bold text-white bg-[#7C3AED] hover:bg-[#5B21B6] rounded-lg transition-colors inline-flex items-center gap-1 shadow-sm"
                         >

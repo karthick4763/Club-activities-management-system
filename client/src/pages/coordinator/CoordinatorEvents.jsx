@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
@@ -443,7 +443,7 @@ export const CoordinatorEvents = () => {
                         <span className="font-semibold truncate">Report Document: {ev.report_file_name || 'Attached'}</span>
                       </div>
                       <a
-                        href={`/api/reports/download/${ev.report_id}`}
+                        href={getReportDownloadUrl(ev.report_id)}
                         download
                         className="px-2.5 py-1 bg-[#7C3AED] hover:bg-[#6D28D9] text-white rounded-lg font-bold text-[11px] shadow-sm shrink-0 flex items-center gap-1 transition-colors"
                       >

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import axiosClient from '../../api/axiosClient';
+import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { RemarksModal } from '../../components/RemarksModal';
@@ -521,7 +521,7 @@ export const AllReports = () => {
 
                         {event.report_id ? (
                           <a
-                            href={`/api/reports/download/${event.report_id}`}
+                            href={getReportDownloadUrl(event.report_id)}
                             download
                             className="px-2.5 py-1 text-[11px] font-bold text-white bg-[#7C3AED] hover:bg-[#6D28D9] rounded-lg transition-colors inline-flex items-center gap-1 shadow-sm shadow-[#7C3AED]/20"
                           >
@@ -601,7 +601,7 @@ export const AllReports = () => {
 
                     <div className="flex items-center gap-1.5">
                       <a
-                        href={`/api/reports/download/${report.id}`}
+                        href={getReportDownloadUrl(report.id)}
                         download
                         className="px-3 py-1.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-white rounded-xl text-xs font-bold shadow-sm shadow-[#7C3AED]/20 flex items-center gap-1.5 transition-colors"
                       >

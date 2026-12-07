@@ -34,30 +34,72 @@ const AppLayout = ({ children }) => {
   );
 };
 
+const getDashboardPath = (role) => {
+  if (role === 'ADMIN') return '/admin/dashboard';
+  if (role === 'MEMBER') return '/member/dashboard';
+  return '/coordinator/dashboard';
+};
+
+const SessionLoading = () => (
+  <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC]">
+    <div className="flex flex-col items-center gap-3">
+      <div className="w-10 h-10 border-4 border-[#7C3AED] border-t-transparent rounded-full animate-spin"></div>
+      <p className="text-sm font-medium text-slate-600">Verifying session...</p>
+    </div>
+  </div>
+);
+
+const RoleHomeRedirect = () => {
+  const { user, loading, isAuthenticated } = useAuth();
+  if (loading) return <SessionLoading />;
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  return <Navigate to={getDashboardPath(user?.role)} replace />;
+};
+
 export default function App() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, loading, isAuthenticated } = useAuth();
 
   return (
     <Routes>
       {/* Public & SSO Routes */}
+      <Route path="/" element={<RoleHomeRedirect />} />
+      <Route path="/dashboard" element={<RoleHomeRedirect />} />
       <Route
         path="/login"
         element={
-          isAuthenticated && !window.location.search.includes('email=') ? (
-            user?.role === 'ADMIN' ? (
-              <Navigate to="/admin/dashboard" replace />
-            ) : user?.role === 'MEMBER' ? (
-              <Navigate to="/member/dashboard" replace />
-            ) : (
-              <Navigate to="/coordinator/dashboard" replace />
-            )
+          loading ? (
+            <SessionLoading />
+          ) : isAuthenticated ? (
+            <Navigate to={getDashboardPath(user?.role)} replace />
           ) : (
             <Login />
           )
         }
       />
-      <Route path="/sso" element={<Login />} />
-      <Route path="/club/sso" element={<Login />} />
+      <Route
+        path="/sso"
+        element={
+          loading ? (
+            <SessionLoading />
+          ) : isAuthenticated ? (
+            <Navigate to={getDashboardPath(user?.role)} replace />
+          ) : (
+            <Login />
+          )
+        }
+      />
+      <Route
+        path="/sso/callback"
+        element={
+          loading ? (
+            <SessionLoading />
+          ) : isAuthenticated ? (
+            <Navigate to={getDashboardPath(user?.role)} replace />
+          ) : (
+            <Login />
+          )
+        }
+      />
 
       {/* Admin Protected Routes */}
       <Route element={<ProtectedRoute allowedRoles={['ADMIN']} />}>
@@ -192,22 +234,7 @@ export default function App() {
       </Route>
 
       {/* Default Catch-all */}
-      <Route
-        path="*"
-        element={
-          isAuthenticated && !window.location.search.includes('email=') ? (
-            user?.role === 'ADMIN' ? (
-              <Navigate to="/admin/dashboard" replace />
-            ) : user?.role === 'MEMBER' ? (
-              <Navigate to="/member/dashboard" replace />
-            ) : (
-              <Navigate to="/coordinator/dashboard" replace />
-            )
-          ) : (
-            <Navigate to={`/login${window.location.search}`} replace />
-          )
-        }
-      />
+      <Route path="*" element={<RoleHomeRedirect />} />
     </Routes>
   );
 }
