@@ -1,8 +1,8 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
 const { query } = require('../config/db');
 const { decryptSsoToken } = require('../utils/decryptSsoToken');
+const { assertMemberApproved, issueSessionToken } = require('../utils/authToken');
 const { redirectWithSsoToken, redirectWithSsoError } = require('./sso_redirect');
 
 const VALID_ROLES = new Set(['ADMIN', 'COORDINATOR', 'MEMBER']);
@@ -88,31 +88,11 @@ async function authenticateSsoPayload(payload) {
       club_id: clubId,
       club_name: clubName
     };
-  } else if (user.role === 'MEMBER') {
-    const [memberRecords] = await query(
-      'SELECT status FROM members WHERE email = ? AND (club_id = ? OR club_id IS NULL)',
-      [normalizedEmail, user.club_id]
-    );
-    if (memberRecords && memberRecords.length > 0) {
-      if (memberRecords[0].status === 'PENDING') {
-        throw new Error('Your membership is pending administrator approval.');
-      }
-      if (memberRecords[0].status === 'REJECTED') {
-        throw new Error('Your membership application was rejected by the administrator.');
-      }
-    }
+  } else {
+    await assertMemberApproved(user);
   }
 
-  const jwtToken = jwt.sign(
-    {
-      id: user.id,
-      email: user.email,
-      role: user.role,
-      club_id: user.club_id
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-  );
+  const jwtToken = issueSessionToken(user);
 
   return { jwtToken, user };
 }

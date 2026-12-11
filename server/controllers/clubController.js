@@ -114,7 +114,7 @@ async function createClub(req, res) {
       return res.status(400).json({ success: false, message: 'Club name is required.' });
     }
 
-    const validCategory = category === 'Non-Technical' ? 'Non-Technical' : 'Technical';
+    const validCategory = category ? String(category).trim() : null;
     const alumniCount = Math.max(0, Number(existing_alumni_count) || 0);
     const eventsCount = Math.max(0, Number(existing_events_completed_count) || 0);
 
@@ -211,7 +211,7 @@ async function updateClub(req, res) {
       }
     }
 
-    const validCategory = category === 'Non-Technical' ? 'Non-Technical' : (category === 'Technical' ? 'Technical' : clubs[0].category);
+    const validCategory = category !== undefined ? (category ? String(category).trim() : null) : clubs[0].category;
     const alumniCount = existing_alumni_count !== undefined 
       ? Math.max(0, Number(existing_alumni_count) || 0) 
       : (clubs[0].existing_alumni_count || 0);

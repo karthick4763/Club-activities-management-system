@@ -106,9 +106,9 @@ async function createEvent(req, res) {
         return res.status(400).json({ success: false, message: 'Specified action_plan_id does not exist.' });
       }
     } else {
-      const dateObj = new Date(event_date);
-      const eventMonth = dateObj.getMonth() + 1;
-      const eventYear = dateObj.getFullYear();
+      const dateParts = String(event_date).slice(0, 10).split('-').map(Number);
+      const eventYear = dateParts[0] || new Date().getFullYear();
+      const eventMonth = dateParts[1] || (new Date().getMonth() + 1);
 
       const [existingPlan] = await query(
         `SELECT id FROM monthly_action_plans WHERE club_id = ? AND month = ? AND year = ?`,
@@ -119,7 +119,7 @@ async function createEvent(req, res) {
         targetPlanId = existingPlan[0].id;
       } else {
         const [newPlan] = await query(
-          `INSERT INTO monthly_action_plans (club_id, month, year, target_members) VALUES (?, ?, ?, 0)`,
+          `INSERT INTO monthly_action_plans (club_id, month, year, target_members, target_events) VALUES (?, ?, ?, 0, 0)`,
           [targetClubId, eventMonth, eventYear]
         );
         targetPlanId = newPlan.insertId;
@@ -194,20 +194,53 @@ async function updateEvent(req, res) {
       return res.status(403).json({ success: false, message: 'Forbidden. You can only update events in your club.' });
     }
 
+    const ALLOWED_STATUSES = ['PLANNED', 'COMPLETED', 'RESCHEDULED', 'CANCELLED'];
+    const nextStatus = status ? status.toUpperCase() : event.status;
+    if (!ALLOWED_STATUSES.includes(nextStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid status. Must be one of: ${ALLOWED_STATUSES.join(', ')}`
+      });
+    }
+
+    const nextDate = event_date || event.event_date;
+    let nextPlanId = event.action_plan_id;
+    if (event_date) {
+      const dateParts = String(event_date).slice(0, 10).split('-').map(Number);
+      const eventYear = dateParts[0];
+      const eventMonth = dateParts[1];
+      if (eventYear && eventMonth) {
+        const [existingPlan] = await query(
+          `SELECT id FROM monthly_action_plans WHERE club_id = ? AND month = ? AND year = ?`,
+          [event.club_id, eventMonth, eventYear]
+        );
+        if (existingPlan && existingPlan.length > 0) {
+          nextPlanId = existingPlan[0].id;
+        } else {
+          const [newPlan] = await query(
+            `INSERT INTO monthly_action_plans (club_id, month, year, target_members, target_events) VALUES (?, ?, ?, 0, 0)`,
+            [event.club_id, eventMonth, eventYear]
+          );
+          nextPlanId = newPlan.insertId;
+        }
+      }
+    }
+
     await query(
       `UPDATE events 
-       SET event_name = ?, event_type = ?, event_date = ?, event_time = ?, venue = ?, alumni_details = ?, description = ?, remarks = ?, status = ?, updated_at = CURRENT_TIMESTAMP
+       SET action_plan_id = ?, event_name = ?, event_type = ?, event_date = ?, event_time = ?, venue = ?, alumni_details = ?, description = ?, remarks = ?, status = ?, updated_at = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [
-        event_name || event.event_name,
-        event_type || event.event_type,
-        event_date || event.event_date,
-        event_time || event.event_time,
-        venue || event.venue,
-        alumni_details !== undefined ? alumni_details : event.alumni_details,
-        description !== undefined ? description : event.description,
-        remarks !== undefined ? remarks : event.remarks,
-        status || event.status,
+        nextPlanId,
+        event_name ? event_name.trim() : event.event_name,
+        event_type ? event_type.trim() : event.event_type,
+        nextDate,
+        event_time ? event_time.trim() : event.event_time,
+        venue ? venue.trim() : event.venue,
+        alumni_details !== undefined ? (alumni_details ? alumni_details.trim() : null) : event.alumni_details,
+        description !== undefined ? (description ? description.trim() : null) : event.description,
+        remarks !== undefined ? (remarks ? remarks.trim() : null) : event.remarks,
+        nextStatus,
         eventId
       ]
     );

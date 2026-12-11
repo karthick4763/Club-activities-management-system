@@ -2,12 +2,16 @@ import React, { useState, useEffect } from 'react';
 import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../../components/Modal';
+import { Pagination, paginateItems } from '../../components/Pagination';
+import { CharLimitHint } from '../../components/CharLimitHint';
 import { FileText, Download, UploadCloud, Trash2, Edit, CheckCircle2 } from 'lucide-react';
 
 export const CoordinatorReports = () => {
   const { user, isMember } = useAuth();
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(9);
 
   // Edit / Re-upload Modal State
   const [editReport, setEditReport] = useState(null);
@@ -78,6 +82,12 @@ export const CoordinatorReports = () => {
     }
   };
 
+  const { paginatedItems: paginatedReports, safePage } = paginateItems(
+    reports,
+    currentPage,
+    pageSize
+  );
+
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -100,7 +110,7 @@ export const CoordinatorReports = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {reports.map((report) => (
+          {paginatedReports.map((report) => (
             <div
               key={report.id}
               className="bg-white rounded-2xl border border-[#CBD5E1] shadow-sm p-6 hover:shadow-md transition-all flex flex-col justify-between"
@@ -168,6 +178,23 @@ export const CoordinatorReports = () => {
         </div>
       )}
 
+      {reports.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#CBD5E1] overflow-hidden shadow-sm">
+          <Pagination
+            currentPage={safePage}
+            totalItems={reports.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+            pageSizeOptions={[6, 9, 18, 30]}
+            itemLabel="reports"
+          />
+        </div>
+      )}
+
       {/* Edit / Replace Report Modal (Coordinators Only) */}
       {!isMember && (
         <Modal
@@ -198,11 +225,13 @@ export const CoordinatorReports = () => {
               <label className="block text-xs font-bold text-slate-700 mb-1">Description / Summary</label>
               <textarea
                 rows={3}
+                maxLength={500}
                 placeholder="Summary of activity, attendance, outcomes..."
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               />
+              <CharLimitHint value={editDesc} max={500} />
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getGoogleOAuthUrl } from '../api/axiosClient';
 import { Layers, Lock, Mail, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
 export const Login = () => {
@@ -46,6 +47,12 @@ export const Login = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGoogleLogin = () => {
+    setError('');
+    if (ssoError) clearSsoError();
+    window.location.href = getGoogleOAuthUrl();
   };
 
   return (
@@ -150,6 +157,41 @@ export const Login = () => {
             )}
           </button>
         </form>
+
+        <div className="my-6 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200"></div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            OR
+          </span>
+          <div className="h-px flex-1 bg-slate-200"></div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={loading || authLoading}
+          className="w-full py-2.5 px-4 bg-white hover:bg-slate-50 active:bg-slate-100 text-[#0F172A] font-semibold text-sm rounded-xl border border-[#CBD5E1] shadow-sm flex items-center justify-center gap-2.5 transition-all disabled:opacity-50"
+        >
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.86c2.26-2.08 3.58-5.15 3.58-8.85z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.86-3c-1.07.72-2.44 1.15-4.08 1.15-3.14 0-5.8-2.12-6.75-4.97H1.26v3.1A11.99 11.99 0 0 0 12 24z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.25 14.27A7.2 7.2 0 0 1 4.88 12c0-.79.14-1.56.37-2.27V6.63H1.26A11.99 11.99 0 0 0 0 12c0 1.94.46 3.77 1.26 5.37l3.99-3.1z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0 7.31 0 3.25 2.69 1.26 6.63l3.99 3.1c.95-2.85 3.61-4.98 6.75-4.98z"
+            />
+          </svg>
+          <span>Continue with Google</span>
+        </button>
       </div>
     </div>
   );

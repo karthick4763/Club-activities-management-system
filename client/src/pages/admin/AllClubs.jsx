@@ -2,17 +2,20 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 import { Modal } from '../../components/Modal';
+import { Pagination, paginateItems } from '../../components/Pagination';
+import { CharLimitHint } from '../../components/CharLimitHint';
 import { Building2, Users, Calendar, Plus, Mail, User, ShieldCheck, Edit, Lock, Eye, EyeOff } from 'lucide-react';
 
 export const AllClubs = () => {
   const navigate = useNavigate();
   const [clubs, setClubs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(6);
 
   // New Club Modal
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [clubName, setClubName] = useState('');
-  const [category, setCategory] = useState('Technical');
   const [description, setDescription] = useState('');
   const [coordName, setCoordName] = useState('');
   const [coordEmail, setCoordEmail] = useState('');
@@ -23,7 +26,6 @@ export const AllClubs = () => {
   // Edit Club Modal
   const [editingClub, setEditingClub] = useState(null);
   const [editName, setEditName] = useState('');
-  const [editCategory, setEditCategory] = useState('Technical');
   const [editDesc, setEditDesc] = useState('');
   const [editCoordName, setEditCoordName] = useState('');
   const [editCoordEmail, setEditCoordEmail] = useState('');
@@ -55,7 +57,6 @@ export const AllClubs = () => {
       setSubmitting(true);
       await axiosClient.post('/clubs', {
         club_name: clubName,
-        category,
         description,
         coordinator_name: coordName,
         coordinator_email: coordEmail,
@@ -63,7 +64,6 @@ export const AllClubs = () => {
       });
       setIsAddOpen(false);
       setClubName('');
-      setCategory('Technical');
       setDescription('');
       setCoordName('');
       setCoordEmail('');
@@ -80,7 +80,6 @@ export const AllClubs = () => {
   const handleOpenEdit = (club) => {
     setEditingClub(club);
     setEditName(club.club_name);
-    setEditCategory(club.category || 'Technical');
     setEditDesc(club.description || '');
     setEditCoordName(club.coordinator_name || '');
     setEditCoordEmail(club.coordinator_email || '');
@@ -94,7 +93,6 @@ export const AllClubs = () => {
       setSavingEdit(true);
       await axiosClient.put(`/clubs/${editingClub.id}`, {
         club_name: editName,
-        category: editCategory,
         description: editDesc,
         coordinator_name: editCoordName,
         coordinator_email: editCoordEmail,
@@ -108,6 +106,12 @@ export const AllClubs = () => {
       setSavingEdit(false);
     }
   };
+
+  const { paginatedItems: paginatedClubs, safePage } = paginateItems(
+    clubs,
+    currentPage,
+    pageSize
+  );
 
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
@@ -130,7 +134,7 @@ export const AllClubs = () => {
 
       {/* Clubs Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-6">
-        {clubs.map((club) => (
+        {paginatedClubs.map((club) => (
           <div
             key={club.id}
             className="bg-white rounded-2xl border border-[#CBD5E1] shadow-sm p-6 hover:shadow-md transition-all flex flex-col justify-between"
@@ -216,6 +220,23 @@ export const AllClubs = () => {
         ))}
       </div>
 
+      {clubs.length > 0 && (
+        <div className="bg-white rounded-2xl border border-[#CBD5E1] overflow-hidden shadow-sm">
+          <Pagination
+            currentPage={safePage}
+            totalItems={clubs.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setCurrentPage(1);
+            }}
+            pageSizeOptions={[4, 6, 12, 24]}
+            itemLabel="clubs"
+          />
+        </div>
+      )}
+
       {/* Add Club Modal */}
       <Modal
         isOpen={isAddOpen}
@@ -229,34 +250,26 @@ export const AllClubs = () => {
             <input
               type="text"
               required
+              maxLength={150}
               value={clubName}
               onChange={(e) => setClubName(e.target.value)}
               placeholder="e.g. AI Club"
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
-            >
-              <option value="Technical">Technical</option>
-              <option value="Non-Technical">Non-Technical</option>
-            </select>
+            <CharLimitHint value={clubName} max={150} />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">Description</label>
             <textarea
               rows={2}
+              maxLength={500}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Mission, scope, and objectives of the club..."
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={description} max={500} />
           </div>
 
           {/* Coordinator Section */}
@@ -346,32 +359,24 @@ export const AllClubs = () => {
             <input
               type="text"
               required
+              maxLength={150}
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Category</label>
-            <select
-              value={editCategory}
-              onChange={(e) => setEditCategory(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
-            >
-              <option value="Technical">Technical</option>
-              <option value="Non-Technical">Non-Technical</option>
-            </select>
+            <CharLimitHint value={editName} max={150} />
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1.5">Description</label>
             <textarea
               rows={2}
+              maxLength={500}
               value={editDesc}
               onChange={(e) => setEditDesc(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={editDesc} max={500} />
           </div>
 
           {/* Coordinator Section */}

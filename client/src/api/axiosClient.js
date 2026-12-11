@@ -9,6 +9,7 @@ export const API_BASE_URL = (
 ).replace(/\/+$/, '');
 
 export const getReportDownloadUrl = (reportId) => `${API_BASE_URL}/reports/download/${reportId}`;
+export const getGoogleOAuthUrl = () => `${API_BASE_URL}/auth/oauth/google`;
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,

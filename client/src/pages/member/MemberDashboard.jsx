@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { StatCard } from '../../components/StatCard';
 import { StatusBadge } from '../../components/StatusBadge';
 import { RemarksModal } from '../../components/RemarksModal';
+import { Pagination, paginateItems } from '../../components/Pagination';
 import { 
   Building2, 
   Users, 
@@ -30,6 +31,8 @@ export const MemberDashboard = () => {
   const [reports, setReports] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedRemarksEvent, setSelectedRemarksEvent] = useState(null);
+  const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(8);
 
   useEffect(() => {
     const fetchMemberData = async () => {
@@ -60,6 +63,11 @@ export const MemberDashboard = () => {
   const kpis = dashboardData?.kpis || {};
   const club = dashboardData?.club || {};
   const events = dashboardData?.events || [];
+  const { paginatedItems: paginatedEvents, safePage } = paginateItems(
+    events,
+    eventsPage,
+    eventsPageSize
+  );
 
   return (
     <div className="p-6 sm:p-8 space-y-8 max-w-7xl mx-auto">
@@ -188,7 +196,7 @@ export const MemberDashboard = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {events.map((ev) => (
+                {paginatedEvents.map((ev) => (
                   <tr key={ev.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="py-4 px-6">
                       <div className="font-bold text-slate-900 text-sm">{ev.event_name}</div>
@@ -259,6 +267,18 @@ export const MemberDashboard = () => {
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={safePage}
+          totalItems={events.length}
+          pageSize={eventsPageSize}
+          onPageChange={setEventsPage}
+          onPageSizeChange={(size) => {
+            setEventsPageSize(size);
+            setEventsPage(1);
+          }}
+          pageSizeOptions={[5, 8, 15, 30]}
+          itemLabel="events"
+        />
       </div>
 
       {/* Member Notices and Guidelines */}

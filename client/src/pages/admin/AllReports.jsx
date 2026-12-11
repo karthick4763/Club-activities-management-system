@@ -4,6 +4,7 @@ import axiosClient, { getReportDownloadUrl } from '../../api/axiosClient';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { RemarksModal } from '../../components/RemarksModal';
+import { Pagination, paginateItems } from '../../components/Pagination';
 import { 
   FileText, 
   Download, 
@@ -58,7 +59,8 @@ export const AllReports = () => {
   };
 
   const parseYear = (val) => {
-    if (!val || val.toUpperCase() === 'ALL') return 2026;
+    if (!val) return 2026;
+    if (val.toUpperCase() === 'ALL') return 'ALL';
     const num = Number(val);
     return isNaN(num) ? 2026 : num;
   };
@@ -84,6 +86,10 @@ export const AllReports = () => {
 
   // Active View Tab: 'events' or 'reports'
   const [activeTab, setActiveTab] = useState('events');
+  const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(10);
+  const [reportsPage, setReportsPage] = useState(1);
+  const [reportsPageSize, setReportsPageSize] = useState(9);
 
   // Fetch initial list of clubs
   const fetchClubs = async () => {
@@ -194,6 +200,8 @@ export const AllReports = () => {
 
   // Re-fetch events when query/filter conditions change
   useEffect(() => {
+    setEventsPage(1);
+    setReportsPage(1);
     fetchEvents();
     fetchReports();
   }, [selectedClub, statusFilter, month, year]);
@@ -237,6 +245,16 @@ export const AllReports = () => {
       e.alumni_details?.toLowerCase().includes(q)
     );
   });
+
+  const {
+    paginatedItems: paginatedEvents,
+    safePage: safeEventsPage
+  } = paginateItems(filteredEvents, eventsPage, eventsPageSize);
+
+  const {
+    paginatedItems: paginatedReports,
+    safePage: safeReportsPage
+  } = paginateItems(reports, reportsPage, reportsPageSize);
 
   const currentMonthLabel = MONTHS.find(m => String(m.value) === String(month))?.label || 'Whole Year';
 
@@ -395,7 +413,10 @@ export const AllReports = () => {
                 type="text"
                 placeholder="Search event name, venue..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setEventsPage(1);
+                }}
                 className="w-full pl-9 pr-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               />
             </div>
@@ -460,7 +481,7 @@ export const AllReports = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredEvents.map((event) => (
+                  {paginatedEvents.map((event) => (
                     <tr key={event.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-4 px-6 font-bold text-slate-900">
                         <div>{event.event_name}</div>
@@ -538,6 +559,17 @@ export const AllReports = () => {
               </table>
             </div>
           )}
+          <Pagination
+            currentPage={safeEventsPage}
+            totalItems={filteredEvents.length}
+            pageSize={eventsPageSize}
+            onPageChange={setEventsPage}
+            onPageSizeChange={(size) => {
+              setEventsPageSize(size);
+              setEventsPage(1);
+            }}
+            itemLabel="events"
+          />
         </div>
       )}
 
@@ -558,7 +590,7 @@ export const AllReports = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {reports.map((report) => (
+              {paginatedReports.map((report) => (
                 <div
                   key={report.id}
                   className="bg-white rounded-2xl border border-[#CBD5E1] shadow-sm p-5 hover:shadow-md transition-all flex flex-col justify-between"
@@ -620,6 +652,22 @@ export const AllReports = () => {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+          {reports.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+              <Pagination
+                currentPage={safeReportsPage}
+                totalItems={reports.length}
+                pageSize={reportsPageSize}
+                onPageChange={setReportsPage}
+                onPageSizeChange={(size) => {
+                  setReportsPageSize(size);
+                  setReportsPage(1);
+                }}
+                pageSizeOptions={[6, 9, 18, 30]}
+                itemLabel="reports"
+              />
             </div>
           )}
         </div>

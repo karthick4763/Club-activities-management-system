@@ -140,8 +140,104 @@ async function getAdminDashboard(req, res) {
     const [clubCount] = await query('SELECT COUNT(*) AS total FROM clubs');
     const [reportCounts] = await query('SELECT COUNT(*) AS total_reports FROM reports');
 
-    // 2. Full list of all clubs (always preserved for filter dropdowns)
+    // 2. Full list of all clubs (always preserved for filter dropdowns & unfiltered summaries)
     const [clubsList] = await query('SELECT id, club_name, category, existing_alumni_count, existing_events_completed_count FROM clubs ORDER BY club_name ASC');
+
+    // 2a. Unfiltered Overall Summary & Current Month Club Activities Overview
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+
+    const [overallMemberRows] = await query(
+      `SELECT club_id,
+        COUNT(CASE WHEN member_type = 'STUDENT' THEN 1 END) AS student_count,
+        COUNT(CASE WHEN member_type = 'ALUMNI' AND status = 'APPROVED' THEN 1 END) AS approved_alumni,
+        COUNT(CASE WHEN member_type = 'ALUMNI' AND status = 'APPROVED' AND (is_existing = 0 OR is_existing IS NULL) AND MONTH(created_at) = ? AND YEAR(created_at) = ? THEN 1 END) AS month_members_added,
+        COUNT(CASE WHEN status = 'PENDING' AND MONTH(created_at) = ? AND YEAR(created_at) = ? THEN 1 END) AS month_pending_members
+       FROM members
+       GROUP BY club_id`,
+      [currentMonth, currentYear, currentMonth, currentYear]
+    );
+
+    const [overallAndMonthEventRows] = await query(
+      `SELECT club_id,
+        COUNT(CASE WHEN status = 'COMPLETED' THEN 1 END) AS all_completed_events,
+        COUNT(CASE WHEN status = 'COMPLETED' AND MONTH(event_date) = ? AND YEAR(event_date) = ? THEN 1 END) AS month_completed_events,
+        COUNT(CASE WHEN status = 'PLANNED' AND MONTH(event_date) = ? AND YEAR(event_date) = ? THEN 1 END) AS month_planned_events
+       FROM events
+       GROUP BY club_id`,
+      [currentMonth, currentYear, currentMonth, currentYear]
+    );
+
+    const [currentMonthPlanRows] = await query(
+      `SELECT club_id,
+        COALESCE(SUM(target_members), 0) AS target_members,
+        COALESCE(SUM(target_events), 0) AS target_events
+       FROM monthly_action_plans
+       WHERE month = ? AND year = ?
+       GROUP BY club_id`,
+      [currentMonth, currentYear]
+    );
+
+    const memberByClub = new Map(overallMemberRows.map((r) => [Number(r.club_id), r]));
+    const eventByClub = new Map(overallAndMonthEventRows.map((r) => [Number(r.club_id), r]));
+    const planByClub = new Map(currentMonthPlanRows.map((r) => [Number(r.club_id), r]));
+
+    let overallTotalMembers = 0;
+    let overallTotalStudents = 0;
+    let overallTotalAlumni = 0;
+    let overallTotalEventsCompleted = 0;
+
+    const overallClubContributions = [];
+    const currentMonthClubs = [];
+
+    for (const c of clubsList) {
+      const mRow = memberByClub.get(Number(c.id)) || {};
+      const eRow = eventByClub.get(Number(c.id)) || {};
+      const pRow = planByClub.get(Number(c.id)) || {};
+
+      const studentCount = Number(mRow.student_count) || 0;
+      const actualAlumni = (Number(c.existing_alumni_count) || 0) + (Number(mRow.approved_alumni) || 0);
+      const clubTotalMembers = studentCount + actualAlumni;
+      const clubCompletedEvents = (Number(c.existing_events_completed_count) || 0) + (Number(eRow.all_completed_events) || 0);
+
+      overallTotalMembers += clubTotalMembers;
+      overallTotalStudents += studentCount;
+      overallTotalAlumni += actualAlumni;
+      overallTotalEventsCompleted += clubCompletedEvents;
+
+      overallClubContributions.push({
+        club_id: c.id,
+        club_name: c.club_name,
+        category: c.category,
+        total_members: clubTotalMembers,
+        student_members: studentCount,
+        actual_alumni: actualAlumni,
+        events_completed: clubCompletedEvents
+      });
+
+      const monthMembersAdded = Number(mRow.month_members_added) || 0;
+      const monthMembersTarget = Number(pRow.target_members) || 0;
+      const monthPendingMembers = Number(mRow.month_pending_members) || 0;
+      const monthCompleted = Number(eRow.month_completed_events) || 0;
+      const monthPlanned = Number(eRow.month_planned_events) || 0;
+      const monthTarget = Number(pRow.target_events) || 0;
+      const monthPending = Math.max(0, monthTarget - monthCompleted);
+
+      currentMonthClubs.push({
+        club_id: c.id,
+        club_name: c.club_name,
+        category: c.category,
+        total_members: clubTotalMembers,
+        members_added: monthMembersAdded,
+        target_members: monthMembersTarget,
+        pending_members: monthPendingMembers,
+        events_completed: monthCompleted,
+        planned_events: monthPlanned,
+        target_events: monthTarget,
+        pending_events: monthPending
+      });
+    }
 
     // Club Performance Summary for Selected Year / Month
     let clubsSql = 'SELECT id, club_name, category, existing_alumni_count, existing_events_completed_count FROM clubs WHERE 1=1';
@@ -238,7 +334,7 @@ async function getAdminDashboard(req, res) {
         const existingEvents = Number(c.existing_events_completed_count) || 0;
         const portalCompletedEvents = evStats[0]?.completed || 0;
         const actualCompletedEvents = existingEvents + portalCompletedEvents;
-        const targetEvents = targetEv > 0 ? targetEv : (evStats[0]?.total || 0);
+        const targetEvents = targetEv;
 
         return {
           club_id: c.id,
@@ -348,13 +444,26 @@ async function getAdminDashboard(req, res) {
         portal_completed_events: filteredEventCounts[0]?.completed_events || 0,
         actual_completed_events: existingEventsTotal + (filteredEventCounts[0]?.completed_events || 0),
         completed_events: existingEventsTotal + (filteredEventCounts[0]?.completed_events || 0),
-        target_events: dynamicEventsTarget > 0 ? dynamicEventsTarget : (filteredEventCounts[0]?.total_events || 0),
+        target_events: dynamicEventsTarget,
         total_events: filteredEventCounts[0]?.total_events || 0,
         planned_events: filteredEventCounts[0]?.planned_events || 0,
         rescheduled_events: filteredEventCounts[0]?.rescheduled_events || 0,
         total_reports: reportCounts[0]?.total_reports || 0
       },
       all_clubs: clubsList,
+      overallSummary: {
+        total_clubs: clubsList.length,
+        total_members: overallTotalMembers,
+        student_members: overallTotalStudents,
+        actual_alumni: overallTotalAlumni,
+        total_events_completed: overallTotalEventsCompleted,
+        clubs: overallClubContributions
+      },
+      currentMonthOverview: {
+        month: currentMonth,
+        year: currentYear,
+        clubs: currentMonthClubs
+      },
       clubPerformance,
       filteredEvents,
       pendingMembers,
@@ -518,7 +627,7 @@ async function getCoordinatorDashboard(req, res) {
     const actualCompletedEvents = existingEventsCompleted + portalCompletedEvents;
     const plannedEvents = events.filter(e => e.status === 'PLANNED').length;
     const rescheduledEvents = events.filter(e => e.status === 'RESCHEDULED').length;
-    const targetEvents = targetEventsGoal > 0 ? targetEventsGoal : events.length;
+    const targetEvents = targetEventsGoal;
 
     return res.status(200).json({
       success: true,

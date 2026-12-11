@@ -4,6 +4,8 @@ import axiosClient from '../../api/axiosClient';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { RemarksModal } from '../../components/RemarksModal';
+import { Pagination, paginateItems } from '../../components/Pagination';
+import { CharLimitHint } from '../../components/CharLimitHint';
 import { 
   UserCheck, 
   CheckCircle2, 
@@ -43,6 +45,12 @@ export const MemberApprovals = () => {
     return 'ALL';
   };
 
+  const parsePeriod = (val) => {
+    if (!val || val.toUpperCase() === 'ALL') return 'ALL';
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : 'ALL';
+  };
+
   const initialType = parseType(searchParams.get('type'));
   const initialStatus = parseStatus(searchParams.get('status'), initialType);
 
@@ -52,7 +60,12 @@ export const MemberApprovals = () => {
   const [selectedClub, setSelectedClub] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState(initialType);
   const [statusFilter, setStatusFilter] = useState(initialStatus);
+  const [monthFilter, setMonthFilter] = useState(() => parsePeriod(searchParams.get('month')));
+  const [yearFilter, setYearFilter] = useState(() => parsePeriod(searchParams.get('year')));
+  const [enrollmentFilter, setEnrollmentFilter] = useState(() => searchParams.get('enrollment') || 'ALL');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Remarks Popup State
   const [remarksPopup, setRemarksPopup] = useState({
@@ -87,6 +100,9 @@ export const MemberApprovals = () => {
           club_id: selectedClub,
           member_type: typeFilter,
           status: statusFilter,
+          month: monthFilter,
+          year: yearFilter,
+          enrollment: enrollmentFilter,
           search
         }
       });
@@ -109,12 +125,18 @@ export const MemberApprovals = () => {
     const typeParam = searchParams.get('type');
     const statusParam = searchParams.get('status');
     const clubParam = searchParams.get('club');
+    const monthParam = searchParams.get('month');
+    const yearParam = searchParams.get('year');
+    const enrollmentParam = searchParams.get('enrollment');
 
     const nextType = parseType(typeParam);
     const nextStatus = parseStatus(statusParam, nextType);
 
     setTypeFilter(nextType);
     setStatusFilter(nextStatus);
+    setMonthFilter(parsePeriod(monthParam));
+    setYearFilter(parsePeriod(yearParam));
+    setEnrollmentFilter(enrollmentParam || 'ALL');
 
     if (clubParam) {
       if (clubs.length > 0) {
@@ -132,14 +154,20 @@ export const MemberApprovals = () => {
     }
   }, [searchParams, clubs]);
 
-  const updateFilters = (newType, newStatus, newClub) => {
+  const updateFilters = (newType, newStatus, newClub, extras = {}) => {
     const nextType = newType !== undefined ? newType : typeFilter;
     const nextStatus = newStatus !== undefined ? newStatus : statusFilter;
     const nextClub = newClub !== undefined ? newClub : selectedClub;
+    const nextMonth = extras.month !== undefined ? extras.month : monthFilter;
+    const nextYear = extras.year !== undefined ? extras.year : yearFilter;
+    const nextEnrollment = extras.enrollment !== undefined ? extras.enrollment : enrollmentFilter;
 
     if (newType !== undefined) setTypeFilter(newType);
     if (newStatus !== undefined) setStatusFilter(newStatus);
     if (newClub !== undefined) setSelectedClub(newClub);
+    if (extras.month !== undefined) setMonthFilter(extras.month);
+    if (extras.year !== undefined) setYearFilter(extras.year);
+    if (extras.enrollment !== undefined) setEnrollmentFilter(extras.enrollment);
 
     const params = {};
     if (nextType === 'STUDENT') params.type = 'students';
@@ -153,12 +181,18 @@ export const MemberApprovals = () => {
       params.club = matchedClub ? matchedClub.club_name : nextClub;
     }
 
+    if (nextMonth && nextMonth !== 'ALL') params.month = String(nextMonth);
+    if (nextYear && nextYear !== 'ALL') params.year = String(nextYear);
+    if (nextEnrollment && nextEnrollment !== 'ALL') params.enrollment = nextEnrollment;
+
+    setCurrentPage(1);
     setSearchParams(params, { replace: true });
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     fetchMembers();
-  }, [selectedClub, typeFilter, statusFilter]);
+  }, [selectedClub, typeFilter, statusFilter, monthFilter, yearFilter, enrollmentFilter]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -235,6 +269,14 @@ export const MemberApprovals = () => {
     }
   };
 
+  const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+  const hasPeriodOrEnrollmentFilter =
+    monthFilter !== 'ALL' || yearFilter !== 'ALL' || enrollmentFilter !== 'ALL';
+
   return (
     <div className="p-6 sm:p-8 space-y-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -266,7 +308,15 @@ export const MemberApprovals = () => {
             { id: 'ALL', label: 'All Records', icon: UserCheck }
           ].map((t) => {
             const Icon = t.icon;
-            return (
+            const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+  const hasPeriodOrEnrollmentFilter =
+    monthFilter !== 'ALL' || yearFilter !== 'ALL' || enrollmentFilter !== 'ALL';
+
+  return (
               <button
                 key={t.id}
                 onClick={() => updateFilters(t.id, undefined, undefined)}
@@ -315,6 +365,42 @@ export const MemberApprovals = () => {
         </select>
       </div>
 
+      {hasPeriodOrEnrollmentFilter && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-purple-50 border border-purple-200 text-xs text-purple-900">
+          <div className="flex flex-wrap items-center gap-2 font-semibold">
+            <span className="text-[#7C3AED] font-bold">Active Dashboard Filter:</span>
+            {monthFilter !== 'ALL' && (
+              <span className="px-2 py-0.5 rounded-md bg-white border border-purple-200">
+                Month: {new Date(2000, Number(monthFilter) - 1, 1).toLocaleString('en-US', { month: 'long' })}
+              </span>
+            )}
+            {yearFilter !== 'ALL' && (
+              <span className="px-2 py-0.5 rounded-md bg-white border border-purple-200">
+                Year: {yearFilter}
+              </span>
+            )}
+            {enrollmentFilter !== 'ALL' && (
+              <span className="px-2 py-0.5 rounded-md bg-white border border-purple-200 capitalize">
+                {enrollmentFilter} Portal Additions
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              updateFilters(undefined, undefined, undefined, {
+                month: 'ALL',
+                year: 'ALL',
+                enrollment: 'ALL'
+              })
+            }
+            className="px-2.5 py-1 rounded-lg bg-white hover:bg-purple-100 text-[#7C3AED] font-bold border border-purple-200 transition-colors"
+          >
+            Clear Period Filter
+          </button>
+        </div>
+      )}
+
       {/* Members Table */}
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
@@ -347,11 +433,19 @@ export const MemberApprovals = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {members.map((m) => {
+                {paginatedMembers.map((m) => {
                   const isAlumni = m.member_type === 'ALUMNI';
                   const hasRemarks = Boolean(m.admin_remarks);
 
-                  return (
+                  const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+  const hasPeriodOrEnrollmentFilter =
+    monthFilter !== 'ALL' || yearFilter !== 'ALL' || enrollmentFilter !== 'ALL';
+
+  return (
                     <tr key={m.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-4 px-6">
                         <div className="font-bold text-slate-900 text-sm">{m.name}</div>
@@ -501,6 +595,17 @@ export const MemberApprovals = () => {
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={safePage}
+          totalItems={members.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+          itemLabel="members"
+        />
       </div>
 
       {/* Confirmation / Remarks Modal for Rejection */}
@@ -527,11 +632,13 @@ export const MemberApprovals = () => {
               <textarea
                 rows={3}
                 required
+                maxLength={500}
                 value={remarks}
                 onChange={(e) => setRemarks(e.target.value)}
                 placeholder="Specify reasons such as eligibility mismatch or duplicate entry..."
                 className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               />
+              <CharLimitHint value={remarks} max={500} />
             </div>
           )}
 

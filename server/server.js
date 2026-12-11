@@ -5,7 +5,7 @@ const querystring = require('querystring');
 const crypto = require('crypto');
 const dotenv = require('dotenv');
 
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 // Ensure a secure JWT secret is always present
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'super_secret_club_jwt_key_2026_xyz') {

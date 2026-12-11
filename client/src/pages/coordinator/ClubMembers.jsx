@@ -7,6 +7,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { RemarksModal } from '../../components/RemarksModal';
 import { MemberDetailModal } from '../../components/MemberDetailModal';
+import { Pagination, paginateItems } from '../../components/Pagination';
+import { CharLimitHint } from '../../components/CharLimitHint';
 import { 
   Users, 
   Plus, 
@@ -56,11 +58,22 @@ export const ClubMembers = () => {
     return 'ALL';
   };
 
+  const parsePeriod = (val) => {
+    if (!val || val.toUpperCase() === 'ALL') return 'ALL';
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : 'ALL';
+  };
+
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState(() => parseStatus(searchParams.get('status')));
   const [typeFilter, setTypeFilter] = useState(() => parseType(searchParams.get('type')));
+  const [monthFilter, setMonthFilter] = useState(() => parsePeriod(searchParams.get('month')));
+  const [yearFilter, setYearFilter] = useState(() => parsePeriod(searchParams.get('year')));
+  const [enrollmentFilter, setEnrollmentFilter] = useState(() => searchParams.get('enrollment') || 'ALL');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   // Add Member Modal State
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -116,6 +129,9 @@ export const ClubMembers = () => {
         params: {
           status: statusFilter,
           member_type: typeFilter,
+          month: monthFilter !== 'ALL' ? monthFilter : undefined,
+          year: yearFilter !== 'ALL' ? yearFilter : undefined,
+          enrollment: enrollmentFilter !== 'ALL' ? enrollmentFilter : undefined,
           search
         }
       });
@@ -133,13 +149,15 @@ export const ClubMembers = () => {
   useEffect(() => {
     const typeParam = searchParams.get('type');
     const statusParam = searchParams.get('status');
+    const monthParam = searchParams.get('month');
+    const yearParam = searchParams.get('year');
+    const enrollmentParam = searchParams.get('enrollment');
 
-    if (typeParam) {
-      setTypeFilter(parseType(typeParam));
-    }
-    if (statusParam) {
-      setStatusFilter(parseStatus(statusParam));
-    }
+    if (typeParam) setTypeFilter(parseType(typeParam));
+    if (statusParam) setStatusFilter(parseStatus(statusParam));
+    setMonthFilter(parsePeriod(monthParam));
+    setYearFilter(parsePeriod(yearParam));
+    setEnrollmentFilter(enrollmentParam || 'ALL');
   }, [searchParams]);
 
   const updateFilters = (newType, newStatus) => {
@@ -157,15 +175,21 @@ export const ClubMembers = () => {
     if (nextStatus && nextStatus !== 'ALL') params.status = nextStatus.toLowerCase();
     else if (nextStatus === 'ALL') params.status = 'all';
 
+    if (monthFilter !== 'ALL') params.month = String(monthFilter);
+    if (yearFilter !== 'ALL') params.year = String(yearFilter);
+    if (enrollmentFilter !== 'ALL') params.enrollment = enrollmentFilter;
+
     setSearchParams(params, { replace: true });
   };
 
   useEffect(() => {
+    setCurrentPage(1);
     fetchMembers();
-  }, [statusFilter, typeFilter]);
+  }, [statusFilter, typeFilter, monthFilter, yearFilter, enrollmentFilter]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    setCurrentPage(1);
     fetchMembers();
   };
 
@@ -464,6 +488,12 @@ export const ClubMembers = () => {
     }
   };
 
+  const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+
   return (
     <div className="p-6 sm:p-8 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
@@ -527,7 +557,13 @@ export const ClubMembers = () => {
               { id: 'ALUMNI', label: 'Alumni', icon: Briefcase }
             ].map((t) => {
               const Icon = t.icon;
-              return (
+              const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+
+  return (
                 <button
                   key={t.id}
                   onClick={() => updateFilters(t.id, undefined)}
@@ -565,10 +601,39 @@ export const ClubMembers = () => {
 
       {/* Members Table */}
       <div className="bg-white rounded-2xl border border-[#CBD5E1] shadow-sm overflow-hidden">
-        <div className="px-6 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-          <h2 className="text-sm font-bold text-slate-900">
-            {members.length} Member{members.length !== 1 ? 's' : ''} Listed
-          </h2>
+        <div className="px-6 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/50">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-bold text-slate-900">
+              {members.length} Member{members.length !== 1 ? 's' : ''} Listed
+            </h2>
+            {(monthFilter !== 'ALL' || yearFilter !== 'ALL' || enrollmentFilter !== 'ALL') && (
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#7C3AED] bg-purple-50 border border-purple-200 px-2.5 py-0.5 rounded-full">
+                <span>
+                  {[
+                    enrollmentFilter !== 'ALL' ? `${enrollmentFilter.toUpperCase()} Enrollment` : null,
+                    monthFilter !== 'ALL' ? `Month ${monthFilter}` : null,
+                    yearFilter !== 'ALL' ? `Year ${yearFilter}` : null
+                  ]
+                    .filter(Boolean)
+                    .join(' • ')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const params = {};
+                    if (typeFilter === 'STUDENT') params.type = 'students';
+                    else if (typeFilter === 'ALUMNI') params.type = 'alumni';
+                    if (statusFilter !== 'ALL') params.status = statusFilter.toLowerCase();
+                    setSearchParams(params, { replace: true });
+                  }}
+                  className="ml-1 text-purple-500 hover:text-purple-800"
+                  title="Clear period/enrollment filter"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {members.length === 0 ? (
@@ -592,12 +657,18 @@ export const ClubMembers = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {members.map((m) => {
+                {paginatedMembers.map((m) => {
                   const isAlumni = m.member_type === 'ALUMNI';
                   const isCoord = m.role === 'COORDINATOR';
                   const hasRemarks = Boolean(m.admin_remarks);
 
-                  return (
+                  const { paginatedItems: paginatedMembers, safePage } = paginateItems(
+    members,
+    currentPage,
+    pageSize
+  );
+
+  return (
                     <tr key={m.id} className="hover:bg-slate-50/60 transition-colors">
                       <td className="py-4 px-6">
                         <div className="font-bold text-slate-900 text-sm">{m.name}</div>
@@ -742,6 +813,17 @@ export const ClubMembers = () => {
             </table>
           </div>
         )}
+        <Pagination
+          currentPage={safePage}
+          totalItems={members.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+          itemLabel="members"
+        />
       </div>
 
       {/* Add Member Modal */}
@@ -825,11 +907,13 @@ export const ClubMembers = () => {
                   <input
                     type="text"
                     required
+                    maxLength={150}
                     placeholder="e.g. Rahul Sharma"
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                   />
+                  <CharLimitHint value={studentName} max={150} />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
@@ -898,11 +982,13 @@ export const ClubMembers = () => {
                     <input
                       type="text"
                       required
+                      maxLength={150}
                       placeholder="e.g. Velayutham R"
                       value={alumniName}
                       onChange={(e) => setAlumniName(e.target.value)}
                       className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                     />
+                    <CharLimitHint value={alumniName} max={150} />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Gender</label>
@@ -958,12 +1044,14 @@ export const ClubMembers = () => {
                   <input
                     type="text"
                     required
+                    maxLength={100}
                     placeholder="e.g. BE 1996, CSE"
                     value={alumniBatch}
                     onChange={(e) => setAlumniBatch(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                   />
-                  <span className="text-[10px] text-slate-400 mt-1 block">Specify graduation degree, year, and branch.</span>
+                  <CharLimitHint value={alumniBatch} max={100} />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">Specify graduation degree, year, and branch.</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -971,21 +1059,25 @@ export const ClubMembers = () => {
                     <label className="block text-xs font-bold text-slate-700 mb-1">Company / Organization</label>
                     <input
                       type="text"
+                      maxLength={150}
                       placeholder="e.g. Google, Zoho, Infosys"
                       value={alumniCompany}
                       onChange={(e) => setAlumniCompany(e.target.value)}
                       className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                     />
+                    <CharLimitHint value={alumniCompany} max={150} />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">Domain / Industry</label>
                     <input
                       type="text"
+                      maxLength={150}
                       placeholder="e.g. Artificial Intelligence, Cloud, FinTech"
                       value={alumniDomain}
                       onChange={(e) => setAlumniDomain(e.target.value)}
                       className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                     />
+                    <CharLimitHint value={alumniDomain} max={150} />
                   </div>
                 </div>
 
@@ -993,11 +1085,13 @@ export const ClubMembers = () => {
                   <label className="block text-xs font-bold text-slate-700 mb-1">Position / Designation</label>
                   <input
                     type="text"
+                    maxLength={150}
                     placeholder="e.g. Senior Software Engineer, Director"
                     value={alumniPosition}
                     onChange={(e) => setAlumniPosition(e.target.value)}
                     className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
                   />
+                  <CharLimitHint value={alumniPosition} max={150} />
                 </div>
               </>
             )}

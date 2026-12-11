@@ -1,7 +1,22 @@
 import React from 'react';
 
-export const ProgressBar = ({ current = 0, target = 0, size = 'md', showLabel = true, unit = 'new members' }) => {
-  const percent = target > 0 ? Math.min(100, Math.round((current / target) * 100)) : (current > 0 ? 100 : 0);
+export const ProgressBar = ({
+  current = 0,
+  target = 0,
+  percent: percentOverride,
+  size = 'md',
+  showLabel = true,
+  showCount = true,
+  unit = 'new members'
+}) => {
+  const percent =
+    typeof percentOverride === 'number'
+      ? Math.max(0, Math.min(100, Math.round(percentOverride)))
+      : target > 0
+      ? Math.min(100, Math.round((current / target) * 100))
+      : current > 0
+      ? 100
+      : 0;
 
   // Dynamic progress bar color
   let barColor = 'bg-[#7C3AED]';
@@ -20,6 +35,22 @@ export const ProgressBar = ({ current = 0, target = 0, size = 'md', showLabel = 
     md: 'h-2.5',
     lg: 'h-4'
   };
+
+  if (showLabel && !showCount) {
+    return (
+      <div className="w-full flex items-center gap-2.5">
+        <div className={`flex-1 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60 ${heights[size]}`}>
+          <div
+            className={`${barColor} ${heights[size]} rounded-full transition-all duration-500 ease-out`}
+            style={{ width: `${percent}%` }}
+          ></div>
+        </div>
+        <span className={`text-xs font-bold tabular-nums shrink-0 ${percent >= 100 ? 'text-emerald-600' : 'text-slate-700'}`}>
+          {percent}%
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full">

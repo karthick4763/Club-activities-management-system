@@ -22,7 +22,7 @@ export const Sidebar = () => {
     { to: '/admin/dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
     { to: '/admin/members', label: 'Members', icon: Users, aliases: ['/members'] },
     { to: '/admin/clubs', label: 'All Clubs Overview', icon: Building2 },
-    { to: '/admin/reports', label: 'All Event Reports', icon: FileText, aliases: ['/events-reports'] },
+    { to: '/admin/reports', label: 'All Events', icon: FileText, aliases: ['/events-reports'] },
     { to: '/admin/settings', label: 'Settings', icon: Settings }
   ];
 

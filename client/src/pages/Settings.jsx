@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import axiosClient from '../api/axiosClient';
+import { CharLimitHint } from '../components/CharLimitHint';
 import { 
   KeyRound, 
   Shield, 
@@ -42,7 +43,6 @@ export const Settings = () => {
   // Club Information state (for Club Coordinator)
   const [clubName, setClubName] = useState('');
   const [clubDescription, setClubDescription] = useState('');
-  const [clubCategory, setClubCategory] = useState('');
   const [originalClubName, setOriginalClubName] = useState('');
   const [originalDescription, setOriginalDescription] = useState('');
   const [loadingClub, setLoadingClub] = useState(false);
@@ -64,7 +64,6 @@ export const Settings = () => {
             const data = res.data.club;
             setClubName(data.club_name || '');
             setClubDescription(data.description || '');
-            setClubCategory(data.category || 'Technical');
             setOriginalClubName(data.club_name || '');
             setOriginalDescription(data.description || '');
           }
@@ -255,13 +254,6 @@ export const Settings = () => {
                     <h2 className="text-base font-bold text-[#0F172A]">Club Information & Branding</h2>
                   </div>
                 </div>
-
-                {clubCategory && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-purple-50 text-[#7C3AED] border border-purple-200 rounded-full text-xs font-bold">
-                    <Tag className="w-3 h-3" />
-                    <span>{clubCategory}</span>
-                  </span>
-                )}
               </div>
 
               <div className="p-6 sm:p-8">
@@ -301,12 +293,14 @@ export const Settings = () => {
                         <input
                           type="text"
                           required
+                          maxLength={150}
                           value={clubName}
                           onChange={(e) => setClubName(e.target.value)}
                           placeholder="e.g. Artificial Intelligence Club"
                           className="w-full px-3.5 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED] transition-all"
                         />
                       </div>
+                      <CharLimitHint value={clubName} max={150} />
                     </div>
 
                     {/* Club Description Field */}
@@ -321,11 +315,13 @@ export const Settings = () => {
                       </div>
                       <textarea
                         rows={4}
+                        maxLength={500}
                         value={clubDescription}
                         onChange={(e) => setClubDescription(e.target.value)}
                         placeholder="Provide a description of your club's vision, core focus areas, and scheduled activities..."
                         className="w-full px-3.5 py-2.5 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED] transition-all resize-y"
                       />
+                      <CharLimitHint value={clubDescription} max={500} />
                     </div>
 
                     {/* Submit Actions */}

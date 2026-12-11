@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
-const jwt = require('jsonwebtoken');
 const { query } = require('../config/db');
+const { assertMemberApproved, issueSessionToken } = require('../utils/authToken');
 
 async function login(req, res) {
   try {
@@ -27,38 +27,16 @@ async function login(req, res) {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    // Business Rule & Security: Member accounts must have status APPROVED
-    if (user.role === 'MEMBER') {
-      const [memberRecords] = await query(
-        'SELECT status FROM members WHERE email = ? AND (club_id = ? OR club_id IS NULL)',
-        [user.email.toLowerCase(), user.club_id]
-      );
-      if (memberRecords && memberRecords.length > 0) {
-        if (memberRecords[0].status === 'PENDING') {
-          return res.status(403).json({
-            success: false,
-            message: 'Your membership is pending administrator approval. Please wait for an admin to review your application.'
-          });
-        }
-        if (memberRecords[0].status === 'REJECTED') {
-          return res.status(403).json({
-            success: false,
-            message: 'Your membership application was rejected by the administrator.'
-          });
-        }
-      }
+    try {
+      await assertMemberApproved(user);
+    } catch (approvalErr) {
+      return res.status(approvalErr.status || 403).json({
+        success: false,
+        message: approvalErr.message
+      });
     }
 
-    const token = jwt.sign(
-      {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-        club_id: user.club_id
-      },
-      process.env.JWT_SECRET,
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+    const token = issueSessionToken(user);
 
     return res.status(200).json({
       success: true,

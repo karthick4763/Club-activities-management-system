@@ -7,6 +7,7 @@ import { ProgressBar } from '../../components/ProgressBar';
 import { StatusBadge } from '../../components/StatusBadge';
 import { RemarksModal } from '../../components/RemarksModal';
 import { Modal } from '../../components/Modal';
+import { Pagination, paginateItems } from '../../components/Pagination';
 import { 
   Building2, 
   Users, 
@@ -54,6 +55,8 @@ export const CoordinatorDashboard = () => {
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedRemarksEvent, setSelectedRemarksEvent] = useState(null);
+  const [eventsPage, setEventsPage] = useState(1);
+  const [eventsPageSize, setEventsPageSize] = useState(6);
 
   // Club Baseline Modal state
   const [isBaselineModalOpen, setIsBaselineModalOpen] = useState(false);
@@ -161,15 +164,8 @@ export const CoordinatorDashboard = () => {
                 <span>Club Baseline Counts</span>
               </button>
               <button
-                onClick={() => navigate('/coordinator/events')}
-                className="px-4 py-2.5 bg-white text-[#7C3AED] hover:bg-purple-50 font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 justify-center"
-              >
-                <Calendar className="w-4 h-4" />
-                <span>Schedule Event</span>
-              </button>
-              <button
                 onClick={() => navigate('/coordinator/action-plan')}
-                className="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl border border-white/20 transition-all flex items-center gap-2 justify-center"
+                className="px-4 py-2.5 bg-white text-[#7C3AED] hover:bg-purple-50 font-bold text-xs rounded-xl shadow-sm transition-all flex items-center gap-2 justify-center"
               >
                 <Target className="w-4 h-4" />
                 <span>Manage Action Plan</span>
@@ -404,7 +400,7 @@ export const CoordinatorDashboard = () => {
               <div className="text-right">
                 <span className="text-[11px] text-slate-400 font-bold uppercase">Completed / Target</span>
                 <p className="text-lg font-extrabold text-[#7C3AED]">
-                  {kpis.portal_completed_events || 0} / {kpis.target_events || kpis.total_events || 0}
+                  {kpis.portal_completed_events || 0} / {kpis.target_events || 0}
                 </p>
               </div>
             </div>
@@ -412,7 +408,7 @@ export const CoordinatorDashboard = () => {
             <div className="mt-5 space-y-4">
               <ProgressBar
                 current={kpis.portal_completed_events || 0}
-                target={kpis.target_events || kpis.total_events || 0}
+                target={kpis.target_events || 0}
                 size="lg"
                 unit="events"
               />
@@ -425,7 +421,7 @@ export const CoordinatorDashboard = () => {
                 </div>
                 <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/60">
                   <p className="text-[10px] font-bold uppercase text-slate-400">Target Events</p>
-                  <p className="text-xl font-extrabold text-slate-900 mt-0.5">{kpis.target_events || kpis.total_events || 0}</p>
+                  <p className="text-xl font-extrabold text-slate-900 mt-0.5">{kpis.target_events || 0}</p>
                   <p className="text-[9px] text-slate-400 font-medium">target</p>
                 </div>
                 <div className="p-3 bg-purple-50/70 rounded-2xl border border-purple-100">
@@ -463,11 +459,11 @@ export const CoordinatorDashboard = () => {
 
         {dashboardData?.events?.length === 0 ? (
           <div className="p-12 text-center text-slate-400 text-xs">
-            No events scheduled for {currentMonthLabel} {year}. Go to the <strong>Monthly Action Plan</strong> page to schedule activities.
+            No events added for {currentMonthLabel} {year}. Go to the <strong>Club Events</strong> page to add events.
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {dashboardData?.events?.map((ev) => (
+            {paginateItems(dashboardData?.events || [], eventsPage, eventsPageSize).paginatedItems.map((ev) => (
               <div
                 key={ev.id}
                 className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/60 transition-colors"
@@ -526,6 +522,18 @@ export const CoordinatorDashboard = () => {
             ))}
           </div>
         )}
+        <Pagination
+          currentPage={paginateItems(dashboardData?.events || [], eventsPage, eventsPageSize).safePage}
+          totalItems={dashboardData?.events?.length || 0}
+          pageSize={eventsPageSize}
+          onPageChange={setEventsPage}
+          onPageSizeChange={(size) => {
+            setEventsPageSize(size);
+            setEventsPage(1);
+          }}
+          pageSizeOptions={[5, 6, 12, 24]}
+          itemLabel="events"
+        />
       </div>
 
       {/* Club Baseline Data Modal */}

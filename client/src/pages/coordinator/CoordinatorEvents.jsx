@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Modal } from '../../components/Modal';
 import { RemarksModal } from '../../components/RemarksModal';
+import { Pagination, paginateItems } from '../../components/Pagination';
+import { CharLimitHint } from '../../components/CharLimitHint';
 import { 
   CalendarDays, 
   Plus, 
@@ -34,18 +36,57 @@ const MONTHS = [
   { value: 12, label: 'December' },
 ];
 
+const formatDateInput = (val) => {
+  if (!val) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return String(val).slice(0, 10);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+};
+
+const formatTimeInput = (val) => {
+  if (!val) return '10:00';
+  const trimmed = String(val).trim();
+  const ampmMatch = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (ampmMatch) {
+    let hours = parseInt(ampmMatch[1], 10);
+    const mins = ampmMatch[2];
+    const period = ampmMatch[3].toUpperCase();
+    if (period === 'PM' && hours < 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, '0')}:${mins}`;
+  }
+  return trimmed.slice(0, 5);
+};
+
 export const CoordinatorEvents = () => {
   const { user, isMember } = useAuth();
 
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [month, setMonth] = useState('ALL');
-  const [year, setYear] = useState(2026);
+  const [month, setMonth] = useState(() => {
+    const m = new URLSearchParams(window.location.search).get('month');
+    if (!m || m.toUpperCase() === 'ALL') return 'ALL';
+    const num = Number(m);
+    return Number.isFinite(num) && num >= 1 && num <= 12 ? num : 'ALL';
+  });
+  const [year, setYear] = useState(() => {
+    const y = new URLSearchParams(window.location.search).get('year');
+    if (!y) return 2026;
+    if (y.toUpperCase() === 'ALL') return 'ALL';
+    const num = Number(y);
+    return Number.isFinite(num) && num > 0 ? num : 2026;
+  });
   const [statusFilter, setStatusFilter] = useState(() => {
     const s = new URLSearchParams(window.location.search).get('status');
     return s ? s.toUpperCase() : 'ALL';
   });
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(8);
 
   // Remarks Popup State
   const [selectedRemarksEvent, setSelectedRemarksEvent] = useState(null);
@@ -62,13 +103,6 @@ export const CoordinatorEvents = () => {
   const [remarks, setRemarks] = useState('');
   const [eventStatus, setEventStatus] = useState('PLANNED');
   const [savingEvent, setSavingEvent] = useState(false);
-
-  // Reschedule Modal State
-  const [rescheduleEvent, setRescheduleEvent] = useState(null);
-  const [newDate, setNewDate] = useState('');
-  const [newTime, setNewTime] = useState('14:00');
-  const [rescheduleReason, setRescheduleReason] = useState('');
-  const [submittingReschedule, setSubmittingReschedule] = useState(false);
 
   // Reschedule History Modal
   const [rescheduleHistory, setRescheduleHistory] = useState(null);
@@ -105,10 +139,12 @@ export const CoordinatorEvents = () => {
   }, [month, year, statusFilter]);
 
   const handleOpenAddEvent = () => {
+    const defaultYear = year === 'ALL' ? new Date().getFullYear() : year;
+    const defaultMonth = month === 'ALL' ? new Date().getMonth() + 1 : month;
     setEditingEventId(null);
     setEventName('');
     setEventType('');
-    setEventDate(`${year}-${String(month === 'ALL' ? '09' : month).padStart(2, '0')}-15`);
+    setEventDate(`${defaultYear}-${String(defaultMonth).padStart(2, '0')}-15`);
     setEventTime('10:00');
     setVenue('');
     setAlumniDetails('');
@@ -119,11 +155,11 @@ export const CoordinatorEvents = () => {
 
   const handleOpenEditEvent = (ev) => {
     setEditingEventId(ev.id);
-    setEventName(ev.event_name);
-    setEventType(ev.event_type);
-    setEventDate(ev.event_date);
-    setEventTime(ev.event_time || '10:00');
-    setVenue(ev.venue);
+    setEventName(ev.event_name || '');
+    setEventType(ev.event_type || '');
+    setEventDate(formatDateInput(ev.event_date));
+    setEventTime(formatTimeInput(ev.event_time));
+    setVenue(ev.venue || '');
     setAlumniDetails(ev.alumni_details || '');
     setRemarks(ev.remarks || '');
     setEventStatus(ev.status || 'PLANNED');
@@ -187,24 +223,6 @@ export const CoordinatorEvents = () => {
       fetchEvents();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete event');
-    }
-  };
-
-  const handleRescheduleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      setSubmittingReschedule(true);
-      await axiosClient.post(`/events/${rescheduleEvent.id}/reschedule`, {
-        new_date: newDate,
-        new_time: newTime,
-        reason: rescheduleReason
-      });
-      setRescheduleEvent(null);
-      fetchEvents();
-    } catch (err) {
-      alert(err.response?.data?.message || 'Failed to reschedule event');
-    } finally {
-      setSubmittingReschedule(false);
     }
   };
 
@@ -276,6 +294,16 @@ export const CoordinatorEvents = () => {
     );
   });
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [month, year, statusFilter, search]);
+
+  const { paginatedItems: paginatedEvents, safePage } = paginateItems(
+    filteredEvents,
+    currentPage,
+    pageSize
+  );
+
   return (
     <div className="p-6 sm:p-8 space-y-8 max-w-7xl mx-auto">
       {/* Header */}
@@ -293,7 +321,7 @@ export const CoordinatorEvents = () => {
               className="flex items-center gap-2 px-4 py-2.5 bg-[#7C3AED] hover:bg-[#6D28D9] text-white rounded-xl text-xs font-bold shadow-sm shadow-[#7C3AED]/20 transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span>Schedule New Event</span>
+              <span>Add New Event</span>
             </button>
           </div>
         )}
@@ -345,7 +373,6 @@ export const CoordinatorEvents = () => {
               <option value="ALL">All Statuses</option>
               <option value="PLANNED">Planned</option>
               <option value="COMPLETED">Completed</option>
-              <option value="ONGOING">Ongoing</option>
               <option value="RESCHEDULED">Rescheduled</option>
               <option value="CANCELLED">Cancelled</option>
             </select>
@@ -357,7 +384,7 @@ export const CoordinatorEvents = () => {
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Scheduled Club Activities • {filteredEvents.length}
+              Club Events & Activities • {filteredEvents.length}
             </h2>
           </div>
         </div>
@@ -367,12 +394,12 @@ export const CoordinatorEvents = () => {
             <CalendarDays className="w-12 h-12 text-slate-300 mx-auto mb-3" />
             <p className="text-sm font-bold text-slate-700">No events found matching your criteria</p>
             {!isMember && (
-              <p className="text-xs text-slate-400 mt-1">Click Schedule New Event to add an activity for your club.</p>
+              <p className="text-xs text-slate-400 mt-1">Click Add New Event to add an event for your club.</p>
             )}
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {filteredEvents.map((ev) => (
+            {paginatedEvents.map((ev) => (
               <div
                 key={ev.id}
                 className="p-6 hover:bg-slate-50/60 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-6"
@@ -420,7 +447,7 @@ export const CoordinatorEvents = () => {
 
                   <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 font-medium">
                     <span className="flex items-center gap-1">
-                      Date: <strong className="text-slate-900">{ev.event_date}</strong>
+                      Date: <strong className="text-slate-900">{formatDateInput(ev.event_date)}</strong>
                     </span>
                     <span className="flex items-center gap-1">
                       Time: <strong className="text-slate-900">{ev.event_time}</strong>
@@ -467,21 +494,6 @@ export const CoordinatorEvents = () => {
                     </button>
                   )}
 
-                  {!isMember && (
-                    <button
-                      onClick={() => {
-                        setRescheduleEvent(ev);
-                        setNewDate(ev.event_date);
-                        setNewTime(ev.event_time || '14:00');
-                        setRescheduleReason('');
-                      }}
-                      className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-[#CBD5E1] rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5"
-                    >
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Reschedule</span>
-                    </button>
-                  )}
-
                   {ev.reschedule_count > 0 && (
                     <button
                       onClick={() => viewRescheduleHistory(ev.id)}
@@ -520,6 +532,18 @@ export const CoordinatorEvents = () => {
             ))}
           </div>
         )}
+        <Pagination
+          currentPage={safePage}
+          totalItems={filteredEvents.length}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+          pageSizeOptions={[5, 8, 15, 30]}
+          itemLabel="events"
+        />
       </div>
 
       {/* Remarks Modal */}
@@ -533,7 +557,7 @@ export const CoordinatorEvents = () => {
       <Modal
         isOpen={isEventModalOpen}
         onClose={() => setIsEventModalOpen(false)}
-        title={editingEventId ? 'Edit Event Activity' : 'Schedule New Club Event'}
+        title={editingEventId ? 'Edit Event' : 'Add New Event'}
         subtitle={`Activity details for ${user?.club_name}`}
       >
         <form onSubmit={handleSaveEvent} className="space-y-4">
@@ -542,11 +566,13 @@ export const CoordinatorEvents = () => {
             <input
               type="text"
               required
+              maxLength={200}
               placeholder="e.g. AI and Cloud Architecture Workshop"
               value={eventName}
               onChange={(e) => setEventName(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={eventName} max={200} />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -555,11 +581,13 @@ export const CoordinatorEvents = () => {
               <input
                 type="text"
                 required
+                maxLength={150}
                 placeholder="e.g. Workshop, Seminar, Contest"
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               />
+              <CharLimitHint value={eventType} max={150} />
             </div>
 
             <div>
@@ -567,11 +595,13 @@ export const CoordinatorEvents = () => {
               <input
                 type="text"
                 required
+                maxLength={200}
                 placeholder="e.g. Seminar Hall A, Lab 3"
                 value={venue}
                 onChange={(e) => setVenue(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               />
+              <CharLimitHint value={venue} max={200} />
             </div>
           </div>
 
@@ -605,9 +635,8 @@ export const CoordinatorEvents = () => {
                 onChange={(e) => setEventStatus(e.target.value)}
                 className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
               >
-                <option value="PLANNED">Planned</option>
-                <option value="ONGOING">Ongoing</option>
-                <option value="COMPLETED">Completed</option>
+                <option value="PLANNED">Planned (Not Completed)</option>
+                <option value="COMPLETED">Completed (Done)</option>
                 <option value="RESCHEDULED">Rescheduled</option>
                 <option value="CANCELLED">Cancelled</option>
               </select>
@@ -618,11 +647,13 @@ export const CoordinatorEvents = () => {
             <label className="block text-xs font-bold text-slate-700 mb-1">Alumni or Resource Person Details</label>
             <input
               type="text"
+              maxLength={300}
               placeholder="e.g. John Doe, Senior Engineer"
               value={alumniDetails}
               onChange={(e) => setAlumniDetails(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={alumniDetails} max={300} />
           </div>
 
           <div>
@@ -631,11 +662,13 @@ export const CoordinatorEvents = () => {
             </label>
             <input
               type="text"
+              maxLength={500}
               placeholder="e.g. 85 attendees, certificates issued..."
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={remarks} max={500} />
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -652,75 +685,6 @@ export const CoordinatorEvents = () => {
               className="px-4 py-2 bg-[#7C3AED] hover:bg-[#6D28D9] text-white rounded-xl text-xs font-bold shadow-sm transition-all"
             >
               {savingEvent ? 'Saving...' : 'Save Event'}
-            </button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Reschedule Modal */}
-      <Modal
-        isOpen={!!rescheduleEvent}
-        onClose={() => setRescheduleEvent(null)}
-        title="Reschedule Event"
-        subtitle={`Audit record for ${rescheduleEvent?.event_name}`}
-      >
-        <form onSubmit={handleRescheduleSubmit} className="space-y-4">
-          <div className="p-3 bg-[#F8FAFC] rounded-xl border border-[#CBD5E1] text-xs">
-            <p className="text-slate-400 font-bold uppercase text-[10px]">Original Schedule</p>
-            <p className="font-bold text-[#7C3AED] mt-0.5">
-              {rescheduleEvent?.event_date} at {rescheduleEvent?.event_time}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">New Date</label>
-              <input
-                type="date"
-                required
-                value={newDate}
-                onChange={(e) => setNewDate(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">New Time</label>
-              <input
-                type="time"
-                required
-                value={newTime}
-                onChange={(e) => setNewTime(e.target.value)}
-                className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">Reason for Reschedule</label>
-            <textarea
-              rows={3}
-              required
-              placeholder="e.g. Resource person conflict, exam schedule overlap..."
-              value={rescheduleReason}
-              onChange={(e) => setRescheduleReason(e.target.value)}
-              className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
-            />
-          </div>
-
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setRescheduleEvent(null)}
-              className="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-[#CBD5E1] rounded-xl text-xs font-bold transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submittingReschedule}
-              className="px-4 py-2 bg-[#7C3AED] hover:bg-[#6D28D9] text-white rounded-xl text-xs font-bold shadow-sm transition-all"
-            >
-              {submittingReschedule ? 'Rescheduling...' : 'Confirm Reschedule'}
             </button>
           </div>
         </form>
@@ -808,11 +772,13 @@ export const CoordinatorEvents = () => {
             <label className="block text-xs font-bold text-slate-700 mb-1">Description or Summary</label>
             <textarea
               rows={3}
+              maxLength={500}
               placeholder="e.g. Conducted successfully with attendance list attached..."
               value={reportDesc}
               onChange={(e) => setReportDesc(e.target.value)}
               className="w-full px-3 py-2 bg-white border border-[#CBD5E1] rounded-xl text-xs font-medium text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 focus:border-[#7C3AED]"
             />
+            <CharLimitHint value={reportDesc} max={500} />
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

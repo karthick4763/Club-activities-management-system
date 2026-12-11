@@ -85,7 +85,7 @@ async function getActionPlans(req, res) {
         const existingEvents = Number(plan.existing_events_completed_count) || 0;
         const completedEvents = events.filter(e => e.status === 'COMPLETED').length;
         const actualCompletedEvents = existingEvents + completedEvents;
-        const targetEvents = Number(plan.target_events) || events.length;
+        const targetEvents = Number(plan.target_events) || 0;
 
         return {
           ...plan,
